@@ -1,42 +1,33 @@
-# Jido Ecosystem GitHub Actions
+# github-actions
 
-Reusable GitHub Actions workflows for Elixir CI/CD across the Jido ecosystem repositories.
+Reusable GitHub Actions workflows for Elixir CI/CD. Built for the Jido ecosystem but usable by any Elixir project.
 
-> **Note**: This repository is temporarily hosted at `jmanhype/github-actions`. It will be transferred to `agentjido/github-actions` once permissions are available. Update workflow references accordingly after transfer.
+> This repo is at `jmanhype/github-actions`. Intended destination: `agentjido/github-actions`. Update workflow references after transfer.
 
 ## Workflows
 
-| Workflow | Purpose | Typical Duration |
-|----------|---------|------------------|
-| `elixir-lint.yml` | Code quality checks (format, compile, credo, dialyzer) | < 5 min |
-| `elixir-test.yml` | Test execution with optional PostgreSQL | < 8 min |
-| `elixir-release.yml` | Automated releases via git_ops | < 3 min |
+| File | Purpose | Runs on | Timeout |
+|---|---|---|---|
+| `elixir-lint.yml` | Format check, compile warnings, credo, dialyzer | ubuntu-24.04 | 10 min |
+| `elixir-test.yml` | `mix test` with optional PostgreSQL service container | ubuntu-24.04 | configurable |
+| `elixir-release.yml` | Automated release via `git_ops` | ubuntu-24.04 | configurable |
 
-## Quick Start
+## Usage
 
-### CI Workflow (Lint + Test)
-
-Create `.github/workflows/ci.yml` in your repository:
+### Basic CI (lint + test)
 
 ```yaml
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
-permissions:
-  contents: read
-
 jobs:
   lint:
-    name: Lint
     uses: jmanhype/github-actions/.github/workflows/elixir-lint.yml@v1
-
   test:
-    name: Test
     uses: jmanhype/github-actions/.github/workflows/elixir-test.yml@v1
 ```
 
@@ -45,84 +36,57 @@ jobs:
 ```yaml
 jobs:
   test:
-    name: Test
     uses: jmanhype/github-actions/.github/workflows/elixir-test.yml@v1
     with:
       postgres: true
 ```
 
-### Release Workflow
-
-Create `.github/workflows/release.yml`:
+### Release
 
 ```yaml
-name: Release
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
 jobs:
   release:
-    name: Release
     uses: jmanhype/github-actions/.github/workflows/elixir-release.yml@v1
     secrets: inherit
 ```
 
-## Workflow Inputs
+## Inputs
 
 ### elixir-lint.yml
 
 | Input | Type | Default | Description |
-|-------|------|---------|-------------|
-| `otp_version` | string | - | OTP version (if no .tool-versions) |
-| `elixir_version` | string | - | Elixir version (if no .tool-versions) |
+|---|---|---|---|
+| `otp_version` | string | -- | OTP version (used if no `.tool-versions`) |
+| `elixir_version` | string | -- | Elixir version (used if no `.tool-versions`) |
 | `version_file` | string | `.tool-versions` | Path to version file |
 | `mix_env` | string | `test` | MIX_ENV for compilation |
-| `lint_command` | string | `mix quality` | Command to run for linting |
+| `lint_command` | string | `mix quality` | Lint command to execute |
 
 ### elixir-test.yml
 
 | Input | Type | Default | Description |
-|-------|------|---------|-------------|
-| `otp_version` | string | - | OTP version (if no .tool-versions) |
-| `elixir_version` | string | - | Elixir version (if no .tool-versions) |
+|---|---|---|---|
+| `otp_version` | string | -- | OTP version |
+| `elixir_version` | string | -- | Elixir version |
 | `version_file` | string | `.tool-versions` | Path to version file |
-| `mix_env` | string | `test` | MIX_ENV for tests |
-| `test_command` | string | `mix test` | Command to run tests |
-| `postgres` | boolean | `false` | Enable PostgreSQL service |
-| `postgres_image` | string | `postgres:16-alpine` | PostgreSQL Docker image |
+| `mix_env` | string | `test` | MIX_ENV |
+| `test_command` | string | `mix test` | Test command |
+| `postgres` | boolean | `false` | Start PostgreSQL service container |
+| `postgres_image` | string | `postgres:16-alpine` | PostgreSQL image |
 
 ### elixir-release.yml
 
 | Input | Type | Default | Description |
-|-------|------|---------|-------------|
-| `otp_version` | string | - | OTP version (if no .tool-versions) |
-| `elixir_version` | string | - | Elixir version (if no .tool-versions) |
+|---|---|---|---|
+| `otp_version` | string | -- | OTP version |
+| `elixir_version` | string | -- | Elixir version |
 | `version_file` | string | `.tool-versions` | Path to version file |
-| `mix_env` | string | `dev` | MIX_ENV for release |
+| `mix_env` | string | `dev` | MIX_ENV |
 | `release_command` | string | `mix git_ops.release --yes` | Release command |
 
-## Version Pinning
+## Caller prerequisites
 
-- **`@v1`**: Recommended for most users. Automatically receives compatible updates.
-- **`@v1.0.0`**: Pin to exact version for maximum stability.
-
-```yaml
-# Recommended: Get compatible updates
-uses: jmanhype/github-actions/.github/workflows/elixir-lint.yml@v1
-
-# Exact version pinning
-uses: jmanhype/github-actions/.github/workflows/elixir-lint.yml@v1.0.0
-```
-
-## Prerequisites
-
-### For Lint Workflow
-
-Your repository needs a `mix quality` alias in `mix.exs`:
+Lint workflow expects a `mix quality` alias:
 
 ```elixir
 defp aliases do
@@ -137,58 +101,34 @@ defp aliases do
 end
 ```
 
-### For Release Workflow
-
-Your repository needs `git_ops` configured:
+Release workflow expects `git_ops` in deps:
 
 ```elixir
-# mix.exs
-defp deps do
-  [
-    {:git_ops, "~> 2.9", only: :dev, runtime: false}
-  ]
-end
-
-# config/config.exs
-if config_env() != :prod do
-  config :git_ops,
-    mix_project: Mix.Project.get!(),
-    changelog_file: "CHANGELOG.md",
-    repository_url: "https://github.com/agentjido/YOUR_REPO",
-    manage_mix_version?: true,
-    version_tag_prefix: "v"
-end
+{:git_ops, "~> 2.9", only: :dev, runtime: false}
 ```
 
 ## Caching
 
-All workflows implement intelligent caching:
+Workflows cache `deps/`, `_build/`, `~/.mix`, `~/.hex`. Cache key includes OS, job name, `mix.lock` hash, and `.tool-versions` hash. Dialyzer PLT is cached separately.
 
-- **Cache key**: `{os}-mix-{job}-{mix.lock hash}-{.tool-versions hash}`
-- **Cached paths**: `deps/`, `_build/`, `~/.mix`, `~/.hex`
-- **Dialyzer PLT**: Cached separately for lint workflow
+## Version pinning
 
-Cache misses are logged for debugging.
+- `@v1` -- follows compatible updates (recommended)
+- `@v1.0.0` -- exact version pin
 
-## Consumer Repositories
+## Consumer repos
 
-This workflow repository serves the following Jido ecosystem repos:
+These Jido ecosystem repos use (or are intended to use) these workflows:
 
-- [jido](https://github.com/agentjido/jido) - Core framework
-- [jido_action](https://github.com/agentjido/jido_action) - Action system
-- [jido_signal](https://github.com/agentjido/jido_signal) - Signal processing
-- [jido_workbench](https://github.com/agentjido/jido_workbench) - Development workbench
-- [req_llm](https://github.com/agentjido/req_llm) - LLM integration
-- [llm_db](https://github.com/agentjido/llm_db) - LLM database
-
-## Contributing
-
-1. Fork this repository
-2. Create a feature branch
-3. Make changes to workflow files
-4. Test in a consumer repository
-5. Submit a pull request
+| Repo | Purpose |
+|---|---|
+| [agentjido/jido](https://github.com/agentjido/jido) | Core framework |
+| [agentjido/jido_action](https://github.com/agentjido/jido_action) | Action system |
+| [agentjido/jido_signal](https://github.com/agentjido/jido_signal) | Signal processing |
+| [agentjido/jido_workbench](https://github.com/agentjido/jido_workbench) | Development workbench |
+| [agentjido/req_llm](https://github.com/agentjido/req_llm) | LLM integration |
+| [agentjido/llm_db](https://github.com/agentjido/llm_db) | LLM database |
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) for details.
+MIT
